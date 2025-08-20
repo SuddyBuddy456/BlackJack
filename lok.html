@@ -1,0 +1,699 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Blackjack 3D </title>
+<style>
+  :root{
+    --felt:#0b6b4f;
+    --felt-dark:#084e39;
+    --rail:#3a2212;
+    --rail-hi:#5a361b;
+    --gold:#ffc857;
+    --text:#eaf5ff;
+    --muted:#a9b9c9;
+    --accent:#7c9cff;
+    --win:#1fe1a2;
+    --lose:#ff4d6d;
+    --chip-red:#e74c3c;
+    --chip-blue:#3498db;
+    --chip-green:#2ecc71;
+    --chip-black:#2c3e50;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+    color:var(--text);
+    background:
+      radial-gradient(1200px 700px at 20% -10%, #2b1f40 0%, #0d0f1a 55%),
+      radial-gradient(900px 600px at 120% 110%, #1f274e 0%, #0d0f1a 60%);
+    overflow-x:hidden;
+  }
+  header{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:16px 20px; gap:12px;
+  }
+  h1{margin:0; font-size:clamp(20px,2.4vw,28px); letter-spacing:.3px}
+  .controls{
+    display:flex; flex-wrap:wrap; gap:10px; align-items:center;
+    padding: 0 20px 12px;
+  }
+  .controls > *{
+    background: rgba(255,255,255,.06);
+    border:1px solid rgba(255,255,255,.12);
+    color:var(--text);
+    border-radius:12px; padding:8px 12px;
+  }
+  select,input,button{font:inherit}
+  input[type="number"], select{background:rgba(0,0,0,.25)}
+  button{
+    cursor:pointer; font-weight:700; letter-spacing:.02em;
+    transition:transform .08s ease, background .2s ease, border-color .2s ease;
+  }
+  button:hover{ transform: translateY(-1px) scale(1.02) }
+  button:active{ transform: translateY(1px) scale(.98) }
+  button[disabled]{opacity:.5; cursor:not-allowed}
+  .accent{ background: linear-gradient(180deg, rgba(124,156,255,.35), rgba(124,156,255,.1)); border-color: rgba(124,156,255,.45) }
+
+  /* 3D Table Stage */
+  .stage{
+    perspective: 1200px;
+    height: calc(100% - 136px);
+    display:flex; align-items:center; justify-content:center;
+  }
+  .pit{
+    width:min(1200px, 96vw);
+    height:min(700px, 72vh);
+    position:relative;
+    transform-style: preserve-3d;
+  }
+  .table{
+    position:absolute; inset:0;
+    transform: rotateX(22deg) translateY(30px);
+    transform-style:preserve-3d;
+  }
+  .felt{
+    position:absolute; left:50%; top:52%;
+    width:900px; height:520px;
+    transform: translate(-50%,-50%);
+    border-radius: 48%/52%;
+    background:
+      radial-gradient(circle at 50% 40%, #0fa37222 0 30%, transparent 31%),
+      repeating-radial-gradient(circle at 40% 55%, #ffffff08 0 5px, #00000008 6px 10px),
+      linear-gradient(180deg, var(--felt) 0%, var(--felt-dark) 100%);
+    box-shadow:
+      0 10px 50px #0008,
+      inset 0 0 30px #0006,
+      inset 0 -80px 120px #0006;
+    border: 10px solid var(--rail);
+    outline: 12px solid var(--rail-hi);
+  }
+  .logo{
+    position:absolute; left:50%; top:50%;
+    transform: translate(-50%,-50%) translateZ(1px) rotateX(1deg);
+    font-weight:900; letter-spacing:.2em; opacity:.18;
+    font-size: clamp(18px, 2.6vw, 26px);
+  }
+
+  /* Seats around table */
+  .seats{ position:absolute; inset:0; transform: translateZ(60px); }
+  .seat{
+    position:absolute; width:180px; text-align:center;
+    transform-style:preserve-3d;
+  }
+  .avatar{
+    width:64px; height:64px; border-radius:50%;
+    margin:0 auto 6px; display:grid; place-items:center; font-weight:900;
+    color:#111; background: conic-gradient(from 140deg, #fff 0 25%, #ddd 0 50%, #fff 0 75%, #ddd 0 100%);
+    box-shadow: 0 8px 18px #0008, inset 0 2px 6px #0002;
+    border:3px solid #fff;
+  }
+  .name{ font-size:14px; color:var(--muted); margin-bottom:6px }
+  .bank{ font-variant-numeric: tabular-nums; }
+  .dealer .avatar{ background: conic-gradient(#ffd166, #ffe39b, #ffd166); }
+  .bot .avatar{ background: conic-gradient(#9be7ff, #b7f, #9be7ff); }
+  .you .avatar{ background: conic-gradient(#9cffd7, #57f0ad, #9cffd7); }
+
+  /* Chips */
+  .chipstack{ display:flex; justify-content:center; gap:6px; margin-top:8px; transform: translateZ(2px) }
+  .chip{ width:26px; height:26px; border-radius:50%;
+         box-shadow: 0 4px 0 #0005, 0 6px 16px #0008, inset 0 0 0 3px #fff;
+         display:grid; place-items:center; font-size:12px; font-weight:900; color:#fff; cursor:pointer; user-select:none; }
+  .chip.red{ background: var(--chip-red) }
+  .chip.blue{ background: var(--chip-blue) }
+  .chip.green{ background: var(--chip-green) }
+  .chip.black{ background: var(--chip-black) }
+
+  /* Hands & Cards */
+  .hand{ position:absolute; width:240px; height:150px; left:calc(50% - 120px); transform-style:preserve-3d; }
+  .cards{ position:absolute; bottom:8px; left:0; right:0; display:flex; justify-content:center; gap:14px; transform: translateZ(8px); }
+  .card{
+    width:72px; height:104px; border-radius:10px; background:#fff; color:#111;
+    display:grid; place-items:center; font-weight:800; font-size:22px; user-select:none;
+    box-shadow: 0 6px 22px rgba(0,0,0,.45);
+    transform: translateY(-20px) scale(.85) rotateZ(-3deg);
+    animation: deal .45s cubic-bezier(.2,.8,.2,1) forwards;
+  }
+  .card .ul{ position:absolute; top:6px; left:8px; font-size:14px; font-weight:700}
+  .card .lr{ position:absolute; bottom:6px; right:8px; font-size:16px}
+  .card.red { color:#c0392b }
+  .card.black{ color:#2c3e50 }
+  .card.back{ background: repeating-linear-gradient(45deg, #5271ff 0 8px, #2740d1 8px 16px); border: 3px solid #f2f4ff; outline: 1px solid #001a68; color:transparent }
+  @keyframes deal { 0%{ transform: translateY(-40px) scale(.8) rotateZ(-8deg); opacity:0 } 60%{ transform: translateY(6px) scale(1.05) rotateZ(-2deg); opacity:1 } 100%{ transform: translateY(0) scale(1) rotateZ(0) } }
+
+  /* Action panel */
+  .action{
+    position:absolute; left:50%; bottom:24px; transform: translateX(-50%) translateZ(140px);
+    display:flex; gap:8px; backdrop-filter: blur(6px);
+    background: rgba(0,0,0,.35); padding:10px; border-radius:16px; border:1px solid rgba(255,255,255,.16);
+  }
+
+  .status{
+    position:absolute; left:50%; top:24px; transform: translateX(-50%) translateZ(140px);
+    padding:10px 14px; border-radius:12px; background: rgba(0,0,0,.35);
+    border:1px solid rgba(255,255,255,.14); color:var(--muted);
+  }
+  .status.win{ color:var(--win); border-color:#00ffc27a; box-shadow: 0 0 30px #00ffc222 inset }
+  .status.lose{ color:var(--lose); border-color:#ff4d6d7a; box-shadow: 0 0 30px #ff4d6d22 inset }
+  .status.push{ color:#ffd166; border-color:#ffd1667a; }
+
+  /* Win/Lose animations */
+  .confetti{ position:fixed; left:0; top:0; width:100%; height:100%; pointer-events:none; overflow:hidden }
+  .piece{ position:absolute; width:10px; height:16px; opacity:.9; will-change: transform, opacity; }
+  @keyframes fall {
+    0%{ transform: translateY(-10vh) rotate(0) }
+    100%{ transform: translateY(110vh) rotate(720deg); opacity:.7 }
+  }
+  .shake{ animation: tableShake .6s ease }
+  @keyframes tableShake {
+    0%,100%{ transform: rotateX(22deg) translateY(30px) }
+    20%{ transform: rotateX(22deg) translateY(30px) translateX(-10px) }
+    40%{ transform: rotateX(22deg) translateY(30px) translateX(10px) }
+    60%{ transform: rotateX(22deg) translateY(30px) translateX(-8px) }
+    80%{ transform: rotateX(22deg) translateY(30px) translateX(8px) }
+  }
+  .vignette{
+    position:fixed; inset:0; pointer-events:none; opacity:0; transition:opacity .35s ease;
+    background: radial-gradient(ellipse at center, transparent 40%, rgba(255,0,0,.18) 80%);
+  }
+  .vignette.show{ opacity:1 }
+
+  /* Seat positions (around ellipse) */
+  /* We'll place up to 4 players + dealer */
+  .seat.you{ --angle: 90deg }
+  .seat.bot1{ --angle: 40deg }
+  .seat.bot2{ --angle: 140deg }
+  .seat.bot3{ --angle: 10deg }
+  .seat.dealer{ --angle: 270deg }
+  .seat{
+    --rx: 360px; --ry: 235px;
+    left:50%; top:52%;
+    transform:
+      rotateX(22deg)
+      translateZ(120px)
+      rotateZ(var(--angle))
+      translateY(calc(-1 * var(--ry)))
+      rotateZ(calc(-1 * var(--angle)))
+      translateX(calc(-1 * var(--rx)));
+  }
+  .seat.dealer{
+    transform:
+      rotateX(22deg)
+      translateZ(160px)
+      rotateZ(var(--angle))
+      translateY(calc(-1 * var(--ry)))
+      rotateZ(calc(-1 * var(--angle)))
+      translateX(calc(-1 * var(--rx)));
+  }
+
+  .hand.you{ top: 65%; }
+  .hand.bot{ top: 50% }
+  .hand.dealer{ top: 30% }
+
+  /* Overlay for game over */
+  .overlay{
+    position:fixed; inset:0; display:none; place-items:center; background: rgba(0,0,0,.6);
+    z-index:9;
+  }
+  .overlay .panel{
+    background: linear-gradient(180deg, #15182f, #101327);
+    border:1px solid rgba(255,255,255,.12);
+    padding:20px; border-radius:16px; text-align:center; width:min(520px, 92vw);
+    box-shadow: 0 20px 60px #000a;
+  }
+  .kbd{border:1px solid rgba(255,255,255,.25); padding:2px 6px; border-radius:6px; color:var(--muted); font-size:12px}
+</style>
+</head>
+<body>
+  <header>
+    <h1>Blackjack 3D</h1>
+    <div>
+      <span class="kbd">H = Hit</span>
+      <span class="kbd">S = Stand</span>
+      <span class="kbd">N = Next Round</span>
+    </div>
+  </header>
+
+  <div class="controls" role="region" aria-label="Game settings">
+    <label>Bots:
+      <select id="botCount">
+        <option value="0">0</option>
+        <option value="1">1</option>
+        <option value="2" selected>2</option>
+        <option value="3">3</option>
+      </select>
+    </label>
+    <label>Starting Bank:
+      <input id="bankStart" type="number" min="50" step="50" value="500" />
+    </label>
+    <label>Default Bet:
+      <input id="betDefault" type="number" min="5" step="5" value="25" />
+    </label>
+    <label>Payout:
+      <select id="payout">
+        <option value="1.5" selected>Blackjack 3:2</option>
+        <option value="1.2">Blackjack 6:5</option>
+        <option value="1">Blackjack 1:1</option>
+      </select>
+    </label>
+    <button id="musicToggle">▶ Music</button>
+    <button id="newRound" class="accent">Next Round</button>
+    <button id="reset">Reset</button>
+  </div>
+
+  <div class="stage" role="application" aria-label="Blackjack 3D table">
+    <div class="pit">
+      <div class="table" id="table">
+        <div class="felt">
+          <div class="logo">BLACKJACK • PAYS • 3 • 2</div>
+          <div class="seats" id="seats"></div>
+          <div class="hand you" id="youHand"></div>
+          <div class="hand bot" id="bot1Hand"></div>
+          <div class="hand bot" id="bot2Hand"></div>
+          <div class="hand bot" id="bot3Hand"></div>
+          <div class="hand dealer" id="dealerHand"></div>
+          <div class="action" id="actionPanel">
+            <button id="hitBtn">Hit (H)</button>
+            <button id="standBtn">Stand (S)</button>
+
+            
+          </div>
+          <div class="status" id="status">Set bets with chips, then deal.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="confetti" id="confetti"></div>
+  <div class="vignette" id="vignette"></div>
+
+  <div class="overlay" id="overlay">
+    <div class="panel">
+      <h2 style="margin:0 0 8px">You're Bankrupt 💸</h2>
+      <p>Your balance hit $0. Shuffle up and deal again?</p>
+      <button id="restart" class="accent">Restart With Fresh Bank</button>
+    </div>
+  </div>
+
+<script>
+/*** Tiny ambient music with WebAudio (no external files) ***/
+/*** Ragtime Casino Style Music (WebAudio, no external files) ***/
+const AudioEngine = (() => {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  let master = ctx.createGain(); 
+  master.gain.value = 0.0; 
+  master.connect(ctx.destination);
+  let playing=false, parts=[];
+
+  // Play a note with short envelope
+  function playNote(freq, dur=0.3, gain=0.15, type='square'){
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = type; 
+    o.frequency.value = freq;
+    o.connect(g).connect(master);
+    const now = ctx.currentTime;
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(gain, now+0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, now+dur);
+    o.start(now);
+    o.stop(now+dur+0.05);
+  }
+
+  // Simple ragtime loop: left-hand oom-pah, right-hand syncopation
+  function loop(){
+    if(!playing) return;
+    const now = ctx.currentTime;
+
+    // Left hand bass (C–G alternating)
+    playNote(130.81, 0.25, 0.12, 'triangle'); // C3
+    setTimeout(()=> playNote(196.0, 0.25, 0.12, 'triangle'), 300); // G3
+
+    // Right hand syncopated chord hits
+    setTimeout(()=> {
+      playNote(261.63, 0.22, 0.08, 'square'); // C4
+      playNote(329.63, 0.22, 0.08, 'square'); // E4
+      playNote(392.00, 0.22, 0.08, 'square'); // G4
+    }, 150);
+
+    setTimeout(()=> {
+      playNote(293.66, 0.22, 0.08, 'square'); // D4
+      playNote(369.99, 0.22, 0.08, 'square'); // F#4
+      playNote(440.00, 0.22, 0.08, 'square'); // A4
+    }, 450);
+
+    // schedule next bar
+    parts.push(setTimeout(loop, 800));
+  }
+
+  function start(){
+    if(playing) return;
+    if(ctx.state === 'suspended') ctx.resume();
+    master.gain.linearRampToValueAtTime(0.15, ctx.currentTime + 0.6);
+    playing=true;
+    loop();
+  }
+  function stop(){
+    if(!playing) return;
+    master.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.6);
+    parts.forEach(id => clearTimeout(id));
+    parts=[];
+    playing=false;
+  }
+  return {start, stop, isPlaying:()=>playing};
+})();
+
+
+
+/*** Game Model ***/
+const SUITS = ["Hearts","Diamonds","Clubs","Spades"];
+const SUIT_SYMBOL = {Hearts:'♥', Diamonds:'♦', Clubs:'♣', Spades:'♠'};
+const RANKS = {"2":2,"3":3,"4":4,"5":5,"6":6,"7":7,"8":8,"9":9,"10":10,"J":10,"Q":10,"K":10,"A":11};
+
+const els = {
+  seats: document.getElementById('seats'),
+  youHand: document.getElementById('youHand'),
+  bot1Hand: document.getElementById('bot1Hand'),
+  bot2Hand: document.getElementById('bot2Hand'),
+  bot3Hand: document.getElementById('bot3Hand'),
+  dealerHand: document.getElementById('dealerHand'),
+  status: document.getElementById('status'),
+  hit: document.getElementById('hitBtn'),
+  stand: document.getElementById('standBtn'),
+  newRound: document.getElementById('newRound'),
+  reset: document.getElementById('reset'),
+  musicToggle: document.getElementById('musicToggle'),
+  payout: document.getElementById('payout'),
+  bankStart: document.getElementById('bankStart'),
+  betDefault: document.getElementById('betDefault'),
+  botCount: document.getElementById('botCount'),
+  table: document.getElementById('table'),
+  overlay: document.getElementById('overlay'),
+  restart: document.getElementById('restart'),
+  confetti: document.getElementById('confetti'),
+  vignette: document.getElementById('vignette'),
+};
+
+let state = {
+  deck:[], players:[], dealer:null, turnIndex:0, hidden:true, roundOver:true, payout:1.5
+};
+
+function createDeck(){
+  const d=[]; for(const s of SUITS){ for(const [r,v] of Object.entries(RANKS)){ d.push({suit:s, rank:r, value:v}); } }
+  return d;
+}
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } }
+function handValue(hand){ let v=hand.reduce((t,c)=>t+c.value,0), aces=hand.filter(c=>c.rank==='A').length; while(v>21 && aces>0){ v-=10; aces--; } return v; }
+function draw(){ return state.deck.pop(); }
+
+function makeSeat(name, type, bank, bet){
+  return { name, type, bank, bet, hand:[], standing:false, busted:false, blackjack:false, outcome:null };
+}
+function setup(){
+  const bots = +els.botCount.value;
+  const bank = +els.bankStart.value || 500;
+  const bet = +els.betDefault.value || 25;
+  state.payout = +els.payout.value || 1.5;
+
+  state.players = [];
+  state.players.push(makeSeat('You','human', bank, bet));
+  for(let i=1;i<=bots;i++) state.players.push(makeSeat(`Bot ${i}`,'bot', bank, bet));
+  state.dealer = makeSeat('Dealer','dealer', Infinity, 0);
+
+  renderSeats(); renderHands();
+  updateStatus('Ready. Place bets, then deal.');
+  els.newRound.disabled = false;
+  els.hit.disabled = true; els.stand.disabled = true;
+  maybeOverlay();
+}
+function newRound(){
+  if(state.players[0].bank <= 0){ maybeOverlay(true); return; }
+  state.payout = +els.payout.value || 1.5;
+  els.table.classList.remove('shake'); els.vignette.classList.remove('show');
+  clearConfetti();
+
+  state.deck = createDeck(); shuffle(state.deck);
+  state.hidden = true; state.roundOver=false; state.turnIndex=0;
+
+  // prepare seats
+  for(const p of state.players){
+    p.hand=[]; p.standing=false; p.busted=false; p.blackjack=false; p.outcome=null;
+    // clamp bet to bank, minimum 5
+    p.bet = Math.max(5, Math.min(p.bet || 5, p.bank));
+  }
+  state.dealer.hand=[]; state.dealer.outcome=null;
+
+  // initial deal: 2 to everyone (players then dealer)
+  dealAll(2).then(()=>{
+    // check blackjacks
+    state.players.forEach(p => { if(handValue(p.hand)===21) p.blackjack=true; });
+    renderHands();
+    advance();
+  });
+
+  updateButtons();
+}
+function updateButtons(){
+  const cur = state.players[state.turnIndex];
+  const canAct = cur && cur.type==='human' && !state.roundOver && !cur.standing && !cur.busted && !cur.blackjack;
+  els.hit.disabled = !canAct; els.stand.disabled = !canAct;
+  els.newRound.disabled = !state.roundOver;
+}
+function renderSeats(){
+  els.seats.innerHTML = '';
+  // You seat
+  els.seats.appendChild(seatNode(state.players[0], 'you', 'you', 0));
+  // bots
+  const botNames = ['bot1','bot2','bot3'];
+  for(let i=1;i<state.players.length && i<=3;i++){
+    els.seats.appendChild(seatNode(state.players[i], botNames[i-1], 'bot', i));
+  }
+  // dealer
+  els.seats.appendChild(seatNode(state.dealer, 'dealer', 'dealer', -1));
+}
+function seatNode(seat, cls, role, idx){
+  const d = document.createElement('div');
+  d.className = `seat ${cls} ${role==='dealer'?'dealer': (seat.type==='bot'?'bot':'you')}`;
+  d.innerHTML = `
+    <div class="avatar">${avatarInitials(seat.name)}</div>
+    <div class="name">${seat.name}</div>
+    <div class="bank" data-name="${seat.name}">Bank: $<span>${seat.bank===Infinity?'∞':seat.bank}</span></div>
+    ${seat.type!=='dealer' ? chipsUI(seat, idx) : '' }
+  `;
+  return d;
+}
+function chipsUI(seat, idx){
+  // chip click to set bet (adds value, capped by bank)
+  return `
+    <div class="chipstack" data-seat="${idx}">
+      <div class="chip red"   data-v="5">$5</div>
+      <div class="chip blue"  data-v="25">$25</div>
+      <div class="chip green" data-v="100">$100</div>
+      <div class="chip black" data-v="500">$500</div>
+    </div>
+    <div style="margin-top:6px; color:var(--muted); font-size:12px">Bet: $<span class="bet" data-name="${seat.name}">${seat.bet}</span></div>
+  `;
+}
+function avatarInitials(name){ return name.split(' ').map(s=>s[0]).join('').slice(0,2) }
+
+function renderHands(){
+  // clear areas
+  els.youHand.innerHTML = els.bot1Hand.innerHTML = els.bot2Hand.innerHTML = els.bot3Hand.innerHTML = els.dealerHand.innerHTML = '';
+
+  // map seat index to hand container
+  const map = [els.youHand, els.bot1Hand, els.bot2Hand, els.bot3Hand];
+  state.players.forEach((p,i)=>{
+    const box = map[i]; if(!box) return;
+    box.style.display='block';
+    box.innerHTML = handHTML(p, (p.type==='human'?'you':'bot'));
+  });
+  // hide unused bot hands
+  for(let i=state.players.length;i<=3;i++){ const box = map[i]; if(box) box.style.display='none'; }
+
+  // dealer hand
+  els.dealerHand.innerHTML = handHTML(state.dealer,'dealer', true);
+}
+function handHTML(seat, who, isDealer=false){
+  const shownCards = seat.hand.map((c,i) => {
+    const hidden = (isDealer && state.hidden && i===1);
+    return cardHTML(c, hidden);
+  }).join('');
+  const v = isDealer && state.hidden ? dealerShownValue() : handValue(seat.hand);
+  return `
+    <div class="cards">${shownCards}</div>
+    <div style="position:absolute; top:-4px; right:8px; font-weight:800; color:${who==='dealer'?'#ffd166':'#fff'}">${isNaN(v)?'—':v}</div>
+  `;
+}
+function cardHTML(card, hidden=false){
+  const isRed = (card.suit==='Hearts'||card.suit==='Diamonds');
+  if(hidden) return `<div class="card back"></div>`;
+  return `<div class="card ${isRed?'red':'black'}">
+            <div class="ul">${rankShort(card.rank)}${SUIT_SYMBOL[card.suit]}</div>
+            ${SUIT_SYMBOL[card.suit]}
+            <div class="lr">${SUIT_SYMBOL[card.suit]}</div>
+          </div>`;
+}
+function rankShort(r){ return r.length>2 ? r[0] : r; }
+function dealerShownValue(){
+  const d=state.dealer.hand; if(!d[0]) return '—';
+  return (d[0].rank==='A'?11:d[0].value)+ ' + ?';
+}
+
+/*** Flow ***/
+async function dealAll(n){
+  for(let k=0;k<n;k++){
+    for(const p of state.players){ p.hand.push(draw()); renderHands(); await sleep(140); }
+    state.dealer.hand.push(draw()); renderHands(); await sleep(140);
+  }
+}
+
+function advance(){
+  // choose next seat that can act; if none, dealer turn
+  for(let i=0;i<state.players.length;i++){
+    const idx = (state.turnIndex + (i===0?0:1)) % state.players.length;
+    const p = state.players[idx];
+    if(!p.standing && !p.busted){
+      state.turnIndex = idx;
+      if(p.type==='bot'){ botAct(p); return; }
+      updateStatus(`${p.name}, your move — Hit or Stand.`); updateButtons(); return;
+    }
+  }
+  dealerTurn();
+}
+async function botAct(p){
+  await sleep(450);
+  // simple policy: hit < 16, else stand (soft handling by value func)
+  if(handValue(p.hand) < 16){
+    p.hand.push(draw()); renderHands();
+    if(handValue(p.hand) > 21){ p.busted=true; }
+    return setTimeout(advance, 420);
+  }else{
+    p.standing=true; return setTimeout(advance, 300);
+  }
+}
+async function dealerTurn(){
+  state.hidden=false; renderHands(); await sleep(300);
+  while(handValue(state.dealer.hand) < 17){
+    await sleep(450); state.dealer.hand.push(draw()); renderHands();
+  }
+  settle();
+}
+
+function settle(){
+  const dv = handValue(state.dealer.hand);
+  state.players.forEach(p=>{
+    const pv = handValue(p.hand);
+    let outcome = 'push', delta = 0;
+    if(p.blackjack && !(dv===21 && state.dealer.hand.length===2)){
+      delta = Math.floor(p.bet * state.payout); outcome='win-bj';
+    } else if(pv>21){ delta = -p.bet; outcome='bust'; }
+    else if(dv>21 || pv>dv){ delta = p.bet; outcome='win'; }
+    else if(pv<dv){ delta = -p.bet; outcome='lose'; }
+    // apply
+    p.bank = Math.max(0, p.bank + delta);
+    p.outcome = outcome;
+    // update HUD
+    const b = document.querySelector(`.bank[data-name="${p.name}"] span`);
+    if(b) b.textContent = p.bank;
+    const betEl = document.querySelector(`.bet[data-name="${p.name}"]`);
+    if(betEl) betEl.textContent = Math.min(p.bet, p.bank);
+  });
+  state.roundOver=true; updateButtons(); renderHands();
+  postRoundEffects();
+}
+
+function postRoundEffects(){
+  // human outcome animations
+  const you = state.players[0];
+  if(you.outcome==='win' || you.outcome==='win-bj'){ confettiBurst(); setStatus('You win! 🎉', 'win'); }
+  else if(you.outcome==='lose' || you.outcome==='bust'){ loseShake(); setStatus('You lose. 💥', 'lose'); }
+  else { setStatus('Push.', 'push'); }
+  if(you.bank<=0){ setTimeout(()=> maybeOverlay(true), 700); }
+}
+
+function updateStatus(text){ setStatus(text); }
+function setStatus(text, kind){
+  els.status.className = 'status' + (kind ? ' ' + kind : '');
+  els.status.textContent = text;
+}
+
+/*** Animations ***/
+function confettiBurst(){
+  clearConfetti();
+  const colors = ['#ffd166','#06d6a0','#118ab2','#ef476f','#8338ec','#ffbe0b'];
+  for(let i=0;i<80;i++){
+    const d = document.createElement('div');
+    d.className='piece';
+    d.style.left = Math.random()*100 + '%';
+    d.style.background = colors[Math.floor(Math.random()*colors.length)];
+    d.style.animation = `fall ${1.2 + Math.random()*1.4}s linear forwards`;
+    d.style.transform = `translateY(-10vh) rotate(${Math.random()*360}deg)`;
+    els.confetti.appendChild(d);
+  }
+  setTimeout(clearConfetti, 2600);
+}
+function clearConfetti(){ els.confetti.innerHTML=''; }
+function loseShake(){
+  els.table.classList.remove('shake'); void els.table.offsetWidth; els.table.classList.add('shake');
+  els.vignette.classList.add('show'); setTimeout(()=> els.vignette.classList.remove('show'), 650);
+}
+
+/*** Events ***/
+els.hit.addEventListener('click', ()=>{
+  const p = state.players[state.turnIndex];
+  p.hand.push(draw()); renderHands();
+  const v = handValue(p.hand);
+  if(v>21){ p.busted=true; }
+  updateButtons();
+  if(p.busted){ setTimeout(advance, 300); } else { setStatus('Hit!'); }
+});
+els.stand.addEventListener('click', ()=>{
+  const p = state.players[state.turnIndex]; p.standing=true; setStatus('Stand.'); advance();
+});
+els.newRound.addEventListener('click', newRound);
+els.reset.addEventListener('click', ()=>{ setup(); });
+els.restart.addEventListener('click', ()=>{ els.overlay.style.display='none'; setup(); });
+els.musicToggle.addEventListener('click', ()=>{
+  if(AudioEngine.isPlaying()){ AudioEngine.stop(); els.musicToggle.textContent='▶ Music'; }
+  else { AudioEngine.start(); els.musicToggle.textContent='⏸ Music'; }
+});
+// Keyboard
+window.addEventListener('keydown', (e)=>{
+  const k = e.key.toLowerCase();
+  if(k==='h' && !els.hit.disabled){ e.preventDefault(); els.hit.click(); }
+  if(k==='s' && !els.stand.disabled){ e.preventDefault(); els.stand.click(); }
+  if(k==='n' && !els.newRound.disabled){ e.preventDefault(); els.newRound.click(); }
+});
+
+// Chip clicks
+document.addEventListener('click', (e)=>{
+  const chip = e.target.closest('.chip'); if(!chip) return;
+  const seatIndex = +chip.parentElement.dataset.seat;
+  const v = +chip.dataset.v;
+  const seat = state.players[seatIndex];
+  seat.bet = Math.max(5, Math.min(seat.bet + v, seat.bank));
+  const betEl = document.querySelector(`.bet[data-name="${seat.name}"]`);
+  if(betEl) betEl.textContent = seat.bet;
+});
+
+/*** Helpers ***/
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+function maybeOverlay(show){
+  if(state.players[0].bank<=0 || show){
+    els.overlay.style.display='grid';
+    els.hit.disabled = true; els.stand.disabled=true; els.newRound.disabled=true;
+  } else {
+    els.overlay.style.display='none';
+  }
+}
+
+/*** Init ***/
+setup();
+</script>
+</body>
+</html>
+
